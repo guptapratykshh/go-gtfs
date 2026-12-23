@@ -8,6 +8,7 @@ import (
 	"github.com/OneBusAway/go-gtfs/internal/testutil"
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -1134,6 +1135,54 @@ func TestRealtimeAlertHasEffect(t *testing.T) {
 		if g := (result{alert.Effect, alert.HasEffect}); g != want[alert.ID] {
 			t.Errorf("alert %s: got Effect=%v HasEffect=%v, want Effect=%v HasEffect=%v",
 				alert.ID, g.effect, g.hasEffect, want[alert.ID].effect, want[alert.ID].hasEffect)
+		}
+	}
+}
+
+func TestRealtimeKeepsDistinctDuplicateRuns(t *testing.T) {
+	first := &gtfsrt.TripUpdate_TripProperties{
+		TripId: proto.String("run-1"), StartDate: proto.String("20261224"), StartTime: proto.String("08:00:00"),
+	}
+	second := &gtfsrt.TripUpdate_TripProperties{
+		TripId: proto.String("run-2"), StartDate: proto.String("20261224"), StartTime: proto.String("09:00:00"),
+	}
+	entity := func(id string, properties *gtfsrt.TripUpdate_TripProperties, delay int32) *gtfsrt.FeedEntity {
+		return &gtfsrt.FeedEntity{Id: proto.String(id), TripUpdate: &gtfsrt.TripUpdate{
+			Trip: &gtfsrt.TripDescriptor{
+				TripId: proto.String("template"), ScheduleRelationship: gtfsrt.TripDescriptor_DUPLICATED.Enum(),
+			},
+			TripProperties: properties,
+			Delay:          proto.Int32(delay),
+		}}
+	}
+	raw, err := proto.Marshal(&gtfsrt.FeedMessage{
+		Header: &gtfsrt.FeedHeader{GtfsRealtimeVersion: proto.String("2.0")},
+		Entity: []*gtfsrt.FeedEntity{
+			entity("first-original", first, 1),
+			entity("second", second, 2),
+			entity("first-latest", first, 3),
+			entity("legacy", nil, 4),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	realtime, err := gtfs.ParseRealtime(raw, &gtfs.ParseRealtimeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(realtime.Trips) != 3 {
+		t.Fatalf("got %d trips, want two duplicate runs and one legacy update", len(realtime.Trips))
+	}
+	for i, tc := range []struct {
+		properties *gtfsrt.TripUpdate_TripProperties
+		delay      time.Duration
+	}{{second, 2 * time.Second}, {first, 3 * time.Second}, {nil, 4 * time.Second}} {
+		got := realtime.Trips[i]
+		if got.ID.ID != "template" || !proto.Equal(got.TripProperties, tc.properties) ||
+			got.Delay == nil || *got.Delay != tc.delay {
+			t.Errorf("trip %d has properties %v and delay %v, want %v and %v",
+				i, got.TripProperties, got.Delay, tc.properties, tc.delay)
 		}
 	}
 }
