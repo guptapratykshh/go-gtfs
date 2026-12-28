@@ -22,7 +22,8 @@ type PredictedVisit struct {
 // on the given service date. Supply matching updates and a date in the agency
 // timezone. A usable prediction sets the delay for subsequent events. A
 // no-data update clears the delay, while a skipped stop preserves it.
-// Ambiguous or duplicate stop references are errors.
+// A visit without schedule times can report an absolute prediction, but
+// cannot use or establish a delay. Ambiguous or duplicate stop references are errors.
 func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTimeUpdate, tripDelay *time.Duration) ([]PredictedVisit, error) {
 	if trip == nil || date.IsZero() || len(trip.StopTimes) == 0 || len(trip.Frequencies) != 0 {
 		return nil, fmt.Errorf("projection requires a service date and fixed scheduled visits")
@@ -38,11 +39,14 @@ func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTime
 		stop := &trip.StopTimes[i]
 		update := byVisit[i]
 		visit := PredictedVisit{StopTime: stop, Update: update}
-		scheduledArrival := base.Add(stop.ArrivalTime)
-		scheduledDeparture := base.Add(stop.DepartureTime)
+		var scheduledArrival, scheduledDeparture time.Time
+		if !stop.TimesMissing {
+			scheduledArrival = base.Add(stop.ArrivalTime)
+			scheduledDeparture = base.Add(stop.DepartureTime)
+		}
 		switch {
 		case update == nil:
-			if delay != nil {
+			if delay != nil && !stop.TimesMissing {
 				arrival, departure := scheduledArrival.Add(*delay), scheduledDeparture.Add(*delay)
 				visit.Arrival, visit.Departure = &arrival, &departure
 			}
@@ -56,14 +60,14 @@ func (trip *ScheduledTrip) ProjectStopUpdates(date time.Time, updates []StopTime
 				delay = arrivalDelay
 			}
 			departure, departureDelay := stopEventPrediction(update.Departure, scheduledDeparture)
-			if arrival == nil && delay != nil {
+			if arrival == nil && delay != nil && !stop.TimesMissing {
 				predicted := scheduledArrival.Add(*delay)
 				if departure != nil && departure.Before(predicted) {
 					predicted = *departure
 				}
 				arrival = &predicted
 			}
-			if departure == nil && delay != nil {
+			if departure == nil && delay != nil && !stop.TimesMissing {
 				predicted := scheduledDeparture.Add(*delay)
 				if arrival != nil && predicted.Before(*arrival) {
 					predicted = *arrival
@@ -88,13 +92,16 @@ func stopEventPrediction(event *StopTimeEvent, scheduled time.Time) (*time.Time,
 	}
 	if event.Time != nil {
 		predicted := *event.Time
+		if scheduled.IsZero() {
+			return &predicted, nil
+		}
 		delay := predicted.Sub(scheduled)
 		if !scheduled.Add(delay).Equal(predicted) {
 			return &predicted, nil
 		}
 		return &predicted, &delay
 	}
-	if event.Delay != nil {
+	if event.Delay != nil && !scheduled.IsZero() {
 		predicted := scheduled.Add(*event.Delay)
 		return &predicted, event.Delay
 	}
