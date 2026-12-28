@@ -3,6 +3,8 @@ package gtfs
 import (
 	"iter"
 	"time"
+
+	"github.com/OneBusAway/go-gtfs/internal/servicedate"
 )
 
 // ActiveDates yields the service's operating dates in ascending order in the
@@ -37,7 +39,7 @@ func (service Service) ActiveDates(first, last time.Time) iter.Seq[time.Time] {
 			if !active {
 				continue
 			}
-			localDate, err := parseServiceDate(date.Format("20060102"), first.Location())
+			localDate, err := servicedate.Parse(date.Format("20060102"), first.Location())
 			if err == nil && !yield(localDate) {
 				return
 			}

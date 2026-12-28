@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OneBusAway/go-gtfs/extensions"
+	"github.com/OneBusAway/go-gtfs/internal/servicedate"
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 	"google.golang.org/protobuf/proto"
 )
@@ -1386,7 +1387,7 @@ func parseStartDate(startDate *string, timezone *time.Location) (bool, time.Time
 	if startDate == nil {
 		return false, time.Time{}
 	}
-	date, err := parseServiceDate(*startDate, timezone)
+	date, err := servicedate.Parse(*startDate, timezone)
 	return err == nil, date
 }
 

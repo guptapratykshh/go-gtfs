@@ -12,6 +12,7 @@ import (
 
 	"github.com/OneBusAway/go-gtfs"
 	"github.com/OneBusAway/go-gtfs/extensions/nycttrips"
+	"github.com/OneBusAway/go-gtfs/internal/servicedate"
 	gtfsrt "github.com/OneBusAway/go-gtfs/proto"
 )
 
@@ -156,7 +157,7 @@ func journalTripIdentity(update *gtfs.Trip, feedTime time.Time) (uid, id string,
 		if !update.ID.StartDate.IsZero() {
 			location = update.ID.StartDate.Location()
 		}
-		date, dateErr := time.ParseInLocation("20060102", properties.GetStartDate(), location)
+		date, dateErr := servicedate.Parse(properties.GetStartDate(), location)
 		hours, remainder, _ := strings.Cut(properties.GetStartTime(), ":")
 		h, hourErr := strconv.Atoi(hours)
 		minutesSeconds, timeErr := time.Parse("04:05", remainder)

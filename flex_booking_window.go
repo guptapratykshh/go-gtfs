@@ -3,6 +3,8 @@ package gtfs
 import (
 	"slices"
 	"time"
+
+	"github.com/OneBusAway/go-gtfs/internal/servicedate"
 )
 
 // BookingWindow gives the published boundaries for an advance booking. A
@@ -60,7 +62,7 @@ func priorBookingTime(travelDate time.Time, days *int32, offset *time.Duration, 
 		if label.Year() < 1 {
 			return time.Time{}, false
 		}
-		date, err := parseServiceDate(label.Format("20060102"), travelDate.Location())
+		date, err := servicedate.Parse(label.Format("20060102"), travelDate.Location())
 		if err != nil {
 			return time.Time{}, false
 		}
